@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -13,30 +14,34 @@ func main() {
 		return
 	}
 
-	read8Bytes(file)
+	for i := range getLinesChannel(file) {
+		fmt.Printf("read: %s\n", i)
+	}
 }
 
-func read8Bytes(file *os.File) {
-	offset := 0
+func getLinesChannel(file io.ReadCloser) <-chan string {
+	channel := make(chan string)
 	line := ""
 
-	for {
-		bytes := make([]byte, 8)
-		readBytes, err := file.ReadAt(bytes, int64(offset))
-		content := string(bytes)
+	go func() {
+		for {
+			bytes := make([]byte, 8)
+			_, err := file.Read(bytes)
+			content := string(bytes)
+			if err != nil && err.Error() == "EOF" {
+				channel <- line + content
+				close(channel)
+				break
+			}
 
-		if err != nil && err.Error() == "EOF" {
-			fmt.Printf("read: %s\n", line+content)
-			break
+			line += content
+			splitLine := strings.Split(line, "\n")
+			if len(splitLine) == 2 {
+				channel <- splitLine[0]
+				line = splitLine[1]
+			}
 		}
+	}()
 
-		offset += readBytes
-
-		line += content
-		splitLine := strings.Split(line, "\n")
-		if len(splitLine) == 2 {
-			fmt.Printf("read: %s\n", splitLine[0])
-			line = splitLine[1]
-		}
-	}
+	return channel
 }
