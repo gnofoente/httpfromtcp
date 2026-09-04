@@ -1,6 +1,8 @@
 package request
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,7 +16,7 @@ const (
 )
 
 type Request struct {
-	RequestLine  RequestLine
+	RequestLine  *RequestLine
 	ParserStatus ParserStatus
 }
 
@@ -28,91 +30,115 @@ const crlf = "\r\n"
 const bufferSize = 8
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	/*
-		What is {reader}?
-		- The http request that I want to parse and convert to a struct.
+	request := &Request{ParserStatus: Initialized}
+	buf := make([]byte, bufferSize, bufferSize)
+	readUntilIndex := 0
 
-		What am I supposed to do?
-		- Call its Read() method to grab the bytes coming,
-		  then glue them together until I find a line.
-		  Once I find a line, I will try to parse the line.
-
-		What "parse the line" means?
-		- It means searching for the text patterns and extracting
-		  them into relevant information inside the "Request" struct.
-	*/
-	buf := make([]byte, 8, 8)
-	var readerError error
-	var copied, read, totalRead int
-	var line *RequestLine
-
-	for readerError == nil {
-		full := buf[len(buf)-1] != 0
+	for request.ParserStatus != Done {
+		full := readUntilIndex >= len(buf)
 
 		if full {
-			l := len(buf) * 2
-			newbuf := make([]byte, l, l)
-			copied = copy(newbuf, buf)
-			buf = newbuf
+			grow(&buf)
 		}
 
-		if full {
-			read, readerError = reader.Read(buf[copied:])
-		} else {
-			read, readerError = reader.Read(buf[totalRead:])
-		}
-
-		totalRead += read
-
-		if readerError != nil {
-			if readerError == io.EOF {
+		bytesRead, err := reader.Read(buf[readUntilIndex:])
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				request.ParserStatus = Done
 				break
 			}
-
-			return nil, fmt.Errorf("failed to read bytes from reader: %w", readerError)
+			return nil, err
 		}
 
-		var err error
-		_, line, err = parseRequestLine(string(buf))
+		readUntilIndex += bytesRead
+
+		bytesParsed, err := request.parse(buf[:readUntilIndex])
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse: %w", err)
+			return nil, err
 		}
+
+		copy(buf, buf[bytesParsed:])
+		readUntilIndex -= bytesParsed
 	}
 
-	if line == nil {
+	if request.RequestLine == nil {
 		return nil, fmt.Errorf("invalid request")
 	}
 
-	return &Request{RequestLine: *line}, nil
+	return request, nil
 }
 
-func parseRequestLine(str string) (int, *RequestLine, error) {
-	parts := strings.Split(str, crlf)
-	if len(parts) < 2 {
+func (r *Request) parse(data []byte) (int, error) {
+	switch r.ParserStatus {
+	case Initialized:
+		n, requestLine, err := parseRequestLine(data)
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, nil
+		}
+		r.RequestLine = requestLine
+		r.ParserStatus = Done
+		return n, nil
+	case Done:
+		return 0, fmt.Errorf("error: trying to read in a done state")
+	default:
+		return 0, fmt.Errorf("that's bananas")
+	}
+}
+
+func grow(buf *[]byte) int {
+	l := len(*buf) * 2
+	newbuf := make([]byte, l, l)
+	copied := copy(newbuf, *buf)
+	*buf = newbuf
+	return copied
+}
+
+func parseRequestLine(data []byte) (int, *RequestLine, error) {
+	index := bytes.Index(data, []byte(crlf))
+	if index == -1 {
 		return 0, nil, nil
 	}
 
-	requestLine := parts[0]
-	content := strings.Split(requestLine, " ")
-
-	if len(content) != 3 {
-		return 0, nil, fmt.Errorf("invalid request line")
+	requestLineText := string(data[:index])
+	requestLine, err := requestLineFromString(requestLineText)
+	if err != nil {
+		return 0, nil, err
 	}
 
-	method := content[0]
-	if method != strings.ToUpper(method) {
-		return 0, nil, fmt.Errorf("invalid method: %s must be uppercase", method)
+	return index + 2, requestLine, nil
+}
+
+func requestLineFromString(s string) (*RequestLine, error) {
+	parts := strings.Split(s, " ")
+	if len(parts) != 3 {
+		return nil, fmt.Errorf("invalid request line: %s", parts)
 	}
 
-	version := strings.Split(content[2], "/")
-	versionNumber := version[1]
-	if versionNumber != "1.1" {
-		return 0, nil, fmt.Errorf("invalid HTTP version (%s): supported version is 1.1", versionNumber)
+	if parts[0] != "GET" {
+		return nil, fmt.Errorf("invalid method")
 	}
 
-	return len(requestLine), &RequestLine{
-		Method:        method,
-		RequestTarget: content[1],
-		HttpVersion:   versionNumber,
+	protocolAndVersion := strings.Split(parts[2], "/")
+	if len(protocolAndVersion) != 2 {
+		return nil, fmt.Errorf("invalid request line: %s", protocolAndVersion)
+	}
+
+	p := protocolAndVersion[0]
+	if p != "HTTP" {
+		return nil, fmt.Errorf("invalid protocol: %s", p)
+	}
+
+	v := protocolAndVersion[1]
+	if v != "1.1" {
+		return nil, fmt.Errorf("invalid HTTP version: %s", v)
+	}
+
+	return &RequestLine{
+		Method:        parts[0],
+		RequestTarget: parts[1],
+		HttpVersion:   v,
 	}, nil
 }
