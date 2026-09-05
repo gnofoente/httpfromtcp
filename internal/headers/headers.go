@@ -1,0 +1,40 @@
+package headers
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+)
+
+type Headers map[string]string
+
+const crlf = "\r\n"
+
+func New() Headers {
+	return make(Headers)
+}
+
+func (h Headers) Parse(data []byte) (n int, done bool, err error) {
+	index := bytes.Index(data, []byte(crlf))
+	if index == -1 {
+		return 0, false, nil
+	}
+
+	if index == 0 {
+		return 0, true, nil
+	}
+
+	raw, _, _ := strings.Cut(string(data), crlf)
+	name, value, found := strings.Cut(raw, ":")
+	if !found {
+		return 0, false, fmt.Errorf("invalid field-line")
+	}
+
+	if strings.ContainsAny(name, " ") {
+		return 0, false, fmt.Errorf("invalid field-line")
+	}
+
+	value = strings.Trim(value, " ")
+	h[name] = value
+	return index + 2, false, nil
+}

@@ -1,0 +1,61 @@
+package headers
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestMain(t *testing.T) {
+	t.Run("valid single header", func(t *testing.T) {
+		headers := New()
+		data := []byte("Host: localhost:42069\r\n\r\n")
+		n, done, err := headers.Parse(data)
+
+		require.NoError(t, err)
+		require.NotNil(t, headers)
+		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, 23, n)
+		assert.False(t, done)
+	})
+
+	t.Run("valid 2 headers with existing headers", func(t *testing.T) {
+		headers := New()
+		headers["Content-Type"] = "application/json"
+		data := []byte("Content-Type: text/html\r\nHost: localhost:3498\r\n\r\n")
+		n, done, err := headers.Parse(data)
+		assert.NoError(t, err)
+		assert.False(t, done)
+		assert.Equal(t, 25, n)
+		assert.Equal(t, "text/html", headers["Content-Type"])
+	})
+
+	t.Run("valid done", func(t *testing.T) {
+		headers := New()
+		data := []byte("\r\n")
+		n, done, err := headers.Parse(data)
+		assert.NoError(t, err)
+		assert.True(t, done)
+		assert.Equal(t, 0, n)
+	})
+
+	t.Run("valid single header with extra whitespace", func(t *testing.T) {
+		headers := New()
+		data := []byte("Host:       localhost:23384     \r\n\r\n")
+		n, done, err := headers.Parse(data)
+		assert.NoError(t, err)
+		assert.False(t, done)
+		assert.Equal(t, 34, n)
+		assert.Equal(t, "localhost:23384", headers["Host"])
+	})
+
+	t.Run("invalid spacing header", func(t *testing.T) {
+		headers := New()
+		data := []byte("       Host: localhost:42069\r\n\r\n")
+		n, done, err := headers.Parse(data)
+		require.Error(t, err)
+		assert.Equal(t, 0, n)
+		assert.False(t, done)
+	})
+}
