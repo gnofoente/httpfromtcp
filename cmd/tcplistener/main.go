@@ -2,11 +2,9 @@ package main
 
 import (
 	"fmt"
-	"io"
-	"log"
+	"httpfromtcp/internal/request"
 	"net"
 	"os"
-	"strings"
 )
 
 func main() {
@@ -24,41 +22,17 @@ func main() {
 			fmt.Fprintf(os.Stderr, "\nerr: %v", err)
 		}
 
-		log.Println("connection accepted")
-
-		for i := range getLinesChannel(conn) {
-			fmt.Printf("%s\n", i)
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "\nerr: %v", err)
+			return
 		}
 
-		log.Println("channel closed")
+		fmt.Printf(
+			"Request line:\n- Method: %s\n- Target: %s\n- Version: %s\n",
+			req.RequestLine.Method,
+			req.RequestLine.RequestTarget,
+			req.RequestLine.HttpVersion,
+		)
 	}
-}
-
-func getLinesChannel(file io.ReadCloser) <-chan string {
-	lines := make(chan string)
-	line := ""
-
-	go func() {
-		defer file.Close()
-		for {
-			bytes := make([]byte, 8)
-			_, err := file.Read(bytes)
-			content := string(bytes)
-
-			if err != nil && err.Error() == "EOF" {
-				lines <- line + content
-				close(lines)
-				break
-			}
-
-			line += content
-			splitLine := strings.Split(line, "\n")
-			if len(splitLine) == 2 {
-				lines <- splitLine[0]
-				line = splitLine[1]
-			}
-		}
-	}()
-
-	return lines
 }
