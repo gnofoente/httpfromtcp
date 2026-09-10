@@ -3,6 +3,7 @@ package headers
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -33,6 +34,13 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	if strings.ContainsAny(name, " ") {
 		return 0, false, fmt.Errorf("invalid field-line")
 	}
+
+	match, err := regexp.Match(`^[a-zA-Z0-9!#$%&'*+\-._|~^]+$`, []byte(name))
+	if !match || err != nil {
+		return 0, false, fmt.Errorf("invalid field-line")
+	}
+
+	name = strings.ToLower(name)
 
 	value = strings.Trim(value, " ")
 	h[name] = value

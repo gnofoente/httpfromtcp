@@ -15,7 +15,7 @@ func TestMain(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, headers)
-		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, "localhost:42069", headers["host"])
 		assert.Equal(t, 23, n)
 		assert.False(t, done)
 	})
@@ -28,7 +28,7 @@ func TestMain(t *testing.T) {
 		assert.NoError(t, err)
 		assert.False(t, done)
 		assert.Equal(t, 25, n)
-		assert.Equal(t, "text/html", headers["Content-Type"])
+		assert.Equal(t, "text/html", headers["content-type"])
 	})
 
 	t.Run("valid done", func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestMain(t *testing.T) {
 		assert.NoError(t, err)
 		assert.False(t, done)
 		assert.Equal(t, 34, n)
-		assert.Equal(t, "localhost:23384", headers["Host"])
+		assert.Equal(t, "localhost:23384", headers["host"])
 	})
 
 	t.Run("invalid spacing header", func(t *testing.T) {
@@ -57,5 +57,14 @@ func TestMain(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, 0, n)
 		assert.False(t, done)
+	})
+
+	t.Run("invalid character in header key", func(t *testing.T) {
+		headers := New()
+		data := []byte("H©st: localhost:42069\r\n\r\n")
+		n, done, err := headers.Parse(data)
+		require.Error(t, err)
+		require.Equal(t, 0, n)
+		require.False(t, done)
 	})
 }
