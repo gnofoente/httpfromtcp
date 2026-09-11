@@ -31,6 +31,18 @@ func TestMain(t *testing.T) {
 		assert.Equal(t, "text/html", headers["content-type"])
 	})
 
+	t.Run("valid header, multiple entries", func(t *testing.T) {
+		headers := New()
+		want := "lane-loves-go, prime-loves-zig"
+		headers["set-person"] = "lane-loves-go"
+		raw := "Set-Person: prime-loves-zig\r\n\r\n"
+		n, done, err := headers.Parse([]byte(raw))
+		assert.NoError(t, err)
+		assert.NotEqual(t, 0, n)
+		assert.False(t, done)
+		assert.Equal(t, want, headers["set-person"])
+	})
+
 	t.Run("valid done", func(t *testing.T) {
 		headers := New()
 		data := []byte("\r\n")

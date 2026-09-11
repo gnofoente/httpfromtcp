@@ -43,6 +43,15 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	name = strings.ToLower(name)
 
 	value = strings.Trim(value, " ")
-	h[name] = value
+	h.Set(name, value)
 	return index + 2, false, nil
+}
+
+func (h Headers) Set(key, value string) {
+	if v, ok := h[key]; ok {
+		h[key] = v + fmt.Sprintf(", %s", value)
+		return
+	}
+
+	h[key] = value
 }
