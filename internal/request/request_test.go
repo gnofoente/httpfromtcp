@@ -96,3 +96,30 @@ func TestRequestLineParse(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestHeadersParse(t *testing.T) {
+	t.Run("standard headers", func(t *testing.T) {
+		reader := &chunkReader{
+			data:         "GET / HTTP/1.1\r\nHost: localhost:42069\r\nUser-Agent: curl/7.81.0\r\nAccept: */*\r\n\r\n",
+			bytesPerRead: 3,
+		}
+
+		req, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, req)
+
+		assert.Equal(t, "localhost:42069", req.Headers["host"])
+		assert.Equal(t, "curl/7.81.0", req.Headers["user-agent"])
+		assert.Equal(t, "*/*", req.Headers["accept"])
+	})
+
+	t.Run("malformed header", func(t *testing.T) {
+		reader := &chunkReader{
+			data:         "GET / HTTP/1.1\r\nHost localhost:42069\r\n\r\n",
+			bytesPerRead: 3,
+		}
+
+		_, err := RequestFromReader(reader)
+		require.Error(t, err)
+	})
+}

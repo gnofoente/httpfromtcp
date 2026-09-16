@@ -6,18 +6,22 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"httpfromtcp/internal/headers"
 )
 
 type ParserStatus int
 
 const (
 	Initialized ParserStatus = iota
+	ParsingHeaders
 	Done
 )
 
 type Request struct {
 	RequestLine  *RequestLine
 	ParserStatus ParserStatus
+	Headers      headers.Headers
 }
 
 type RequestLine struct {
@@ -31,17 +35,17 @@ const bufferSize = 8
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	request := &Request{ParserStatus: Initialized}
-	buf := make([]byte, bufferSize, bufferSize)
-	readUntilIndex := 0
+	buf := make([]byte, bufferSize)
+	totalBytesRead := 0
 
 	for request.ParserStatus != Done {
-		full := readUntilIndex >= len(buf)
+		full := totalBytesRead >= len(buf)
 
 		if full {
 			grow(&buf)
 		}
 
-		bytesRead, err := reader.Read(buf[readUntilIndex:])
+		bytesRead, err := reader.Read(buf[totalBytesRead:])
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				request.ParserStatus = Done
@@ -50,15 +54,15 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			return nil, err
 		}
 
-		readUntilIndex += bytesRead
+		totalBytesRead += bytesRead
 
-		bytesParsed, err := request.parse(buf[:readUntilIndex])
+		bytesParsed, err := request.parse(buf[:totalBytesRead])
 		if err != nil {
 			return nil, err
 		}
 
 		copy(buf, buf[bytesParsed:])
-		readUntilIndex -= bytesParsed
+		totalBytesRead -= bytesParsed
 	}
 
 	if request.RequestLine == nil {
@@ -79,8 +83,18 @@ func (r *Request) parse(data []byte) (int, error) {
 			return 0, nil
 		}
 		r.RequestLine = requestLine
-		r.ParserStatus = Done
+		r.ParserStatus = ParsingHeaders
+		r.Headers = headers.New()
 		return n, nil
+	case ParsingHeaders:
+		n, done, err := r.Headers.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+		if done {
+			r.ParserStatus = Done
+		}
+		return n, err
 	case Done:
 		return 0, fmt.Errorf("error: trying to read in a done state")
 	default:
