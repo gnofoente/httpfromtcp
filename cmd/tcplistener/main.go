@@ -34,5 +34,11 @@ func main() {
 			req.RequestLine.RequestTarget,
 			req.RequestLine.HttpVersion,
 		)
+
+		headers := make([]byte, 0)
+		for k, v := range req.Headers {
+			headers = fmt.Appendf(headers, "- %s: %s\n", k, v)
+		}
+		fmt.Printf("Headers:\n%s\n", string(headers))
 	}
 }
