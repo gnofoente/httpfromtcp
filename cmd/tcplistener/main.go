@@ -39,6 +39,8 @@ func main() {
 		for k, v := range req.Headers {
 			headers = fmt.Appendf(headers, "- %s: %s\n", k, v)
 		}
-		fmt.Printf("Headers:\n%s\n", string(headers))
+		fmt.Printf("Headers:\n%s", string(headers))
+
+		fmt.Printf("Body:\n%s", string(req.Body))
 	}
 }

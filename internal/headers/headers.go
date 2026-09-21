@@ -22,7 +22,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 
 	if index == 0 {
-		return 0, true, nil
+		return 2, true, nil
 	}
 
 	raw, _, _ := strings.Cut(string(data), crlf)
@@ -45,6 +45,10 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	value = strings.Trim(value, " ")
 	h.Set(name, value)
 	return index + 2, false, nil
+}
+
+func (h Headers) Get(key string) string {
+	return h[strings.ToLower(key)]
 }
 
 func (h Headers) Set(key, value string) {

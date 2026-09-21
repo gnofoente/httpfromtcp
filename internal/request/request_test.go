@@ -123,3 +123,47 @@ func TestHeadersParse(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestBodyParse(t *testing.T) {
+	t.Run("standard body", func(t *testing.T) {
+		reader := &chunkReader{
+			data: "POST /submit HTTP/1.1\r\n" +
+				"Host: localhost:42069\r\n" +
+				"Content-Length: 13\r\n" +
+				"\r\n" +
+				"hello world!\n",
+			bytesPerRead: 3,
+		}
+
+		req, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, req)
+		assert.Equal(t, "hello world!\n", string(req.Body))
+	})
+
+	t.Run("empty body, no reported content length", func(t *testing.T) {
+		reader := &chunkReader{
+			data: "POST /submit HTTP/1.1\r\n" +
+				"Host: localhost:42069\r\n\r\n",
+			bytesPerRead: 3,
+		}
+
+		req, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, req)
+		require.Empty(t, req.Body)
+	})
+
+	t.Run("body shorter than reported content length", func(t *testing.T) {
+		reader := &chunkReader{
+			data: "POST /submit HTTP/1.1\r\n" +
+				"Host: localhost:42069\r\n" +
+				"Content-Length: 20\r\n" +
+				"\r\n" +
+				"partial content",
+			bytesPerRead: 3,
+		}
+		_, err := RequestFromReader(reader)
+		require.Error(t, err, "should throw error when body is shorter than content length")
+	})
+}

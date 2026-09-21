@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 
 	"httpfromtcp/internal/headers"
@@ -15,6 +17,7 @@ type ParserStatus int
 const (
 	Initialized ParserStatus = iota
 	ParsingHeaders
+	ParsingBody
 	Done
 )
 
@@ -22,6 +25,7 @@ type Request struct {
 	RequestLine  *RequestLine
 	ParserStatus ParserStatus
 	Headers      headers.Headers
+	Body         []byte
 }
 
 type RequestLine struct {
@@ -32,6 +36,15 @@ type RequestLine struct {
 
 const crlf = "\r\n"
 const bufferSize = 8
+
+var methods = []string{
+	"GET",
+	"POST",
+	"PUT",
+	"PATCH",
+	"DELETE",
+	"OPTIONS",
+}
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	request := &Request{ParserStatus: Initialized}
@@ -49,6 +62,9 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				request.ParserStatus = Done
+				if len(request.Body) < cap(request.Body) {
+					return nil, fmt.Errorf("body shorter than content length")
+				}
 				break
 			}
 			return nil, err
@@ -83,8 +99,8 @@ func (r *Request) parse(data []byte) (int, error) {
 			return 0, nil
 		}
 		r.RequestLine = requestLine
-		r.ParserStatus = ParsingHeaders
 		r.Headers = headers.New()
+		r.ParserStatus = ParsingHeaders
 		return n, nil
 	case ParsingHeaders:
 		n, done, err := r.Headers.Parse(data)
@@ -92,9 +108,35 @@ func (r *Request) parse(data []byte) (int, error) {
 			return 0, err
 		}
 		if done {
-			r.ParserStatus = Done
+			contentLengthStr := r.Headers.Get("Content-Length")
+			if contentLengthStr == "" {
+				r.ParserStatus = Done
+				return 0, nil
+			}
+			r.ParserStatus = ParsingBody
 		}
 		return n, err
+	case ParsingBody:
+		contentLength, err := strconv.Atoi(r.Headers.Get("Content-Length"))
+		if err != nil {
+			return 0, err
+		}
+
+		if r.Body == nil {
+			r.Body = make([]byte, 0, contentLength)
+		}
+
+		r.Body = append(r.Body, data...)
+
+		if len(r.Body) > contentLength {
+			return 0, err
+		}
+
+		if len(r.Body) == contentLength {
+			r.ParserStatus = Done
+		}
+
+		return len(data), nil
 	case Done:
 		return 0, fmt.Errorf("error: trying to read in a done state")
 	default:
@@ -131,7 +173,7 @@ func requestLineFromString(s string) (*RequestLine, error) {
 		return nil, fmt.Errorf("invalid request line: %s", parts)
 	}
 
-	if parts[0] != "GET" {
+	if !slices.Contains(methods, parts[0]) {
 		return nil, fmt.Errorf("invalid method")
 	}
 

@@ -49,7 +49,7 @@ func TestMain(t *testing.T) {
 		n, done, err := headers.Parse(data)
 		assert.NoError(t, err)
 		assert.True(t, done)
-		assert.Equal(t, 0, n)
+		assert.Equal(t, 2, n)
 	})
 
 	t.Run("valid single header with extra whitespace", func(t *testing.T) {
