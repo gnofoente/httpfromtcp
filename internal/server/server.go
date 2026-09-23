@@ -1,6 +1,8 @@
 package server
 
 import (
+	"httpfromtcp/internal/response"
+
 	"fmt"
 	"log"
 	"net"
@@ -17,7 +19,7 @@ func Serve(port int) (*Server, error) {
 		log.Fatalf("Error listening: %v", err)
 	}
 	server := &Server{listener: listener}
-	server.listen()
+	go server.listen()
 
 	return server, nil
 }
@@ -35,17 +37,19 @@ func (s *Server) listen() {
 }
 
 func (s *Server) handle(c net.Conn) {
-	data := ("HTTP/1.1 200 OK\r\n" +
-		"Content-Type: text/plain\r\n" +
-		"Content-Length: 13\r\n\r\n" +
-		"Hello World!\n")
-
-	_, err := c.Write([]byte(data))
-	if err != nil {
-		log.Fatalf("failed to write response: %v", err)
+	if err := response.WriteStatusLine(c, 200); err != nil {
+		log.Fatalf("failed to write status line: %v", err)
 	}
 
-	c.Close()
+	defaultHeaders := response.GetDefaultHeaders(0)
+
+	if err := response.WriteHeaders(c, defaultHeaders); err != nil {
+		log.Fatalf("failed to write headers: %v", err)
+	}
+
+	if err := c.Close(); err != nil {
+		log.Fatalf("failed to close connection: %v", err)
+	}
 }
 
 func (s *Server) Close() error {
