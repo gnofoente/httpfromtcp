@@ -1,8 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"errors"
+	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
+	"io"
 
 	"fmt"
 	"log"
@@ -11,9 +14,10 @@ import (
 
 type Server struct {
 	listener net.Listener
+	handler  Handler
 }
 
-func Serve(port int) (*Server, error) {
+func Serve(port int, h *Handler) (*Server, error) {
 	addr := fmt.Sprintf("localhost:%d", port)
 	listener, err := net.Listen("tcp4", addr)
 	if err != nil {
@@ -44,6 +48,19 @@ func (s *Server) listen() {
 
 func (s *Server) handle(c net.Conn) {
 	defer c.Close()
+
+	req, err := request.RequestFromReader(c)
+	if err != nil {
+		log.Printf("failed to read request %v", err)
+		return
+	}
+
+	buf := bytes.NewBuffer(nil)
+	if handlerErr := s.handler(buf, req); handlerErr != nil {
+		writeError(c, handlerErr)
+		return
+	}
+
 	if err := response.WriteStatusLine(c, 200); err != nil {
 		log.Printf("failed to write status line: %v", err)
 		return
@@ -59,4 +76,20 @@ func (s *Server) handle(c net.Conn) {
 
 func (s *Server) Close() error {
 	return s.listener.Close()
+}
+
+func writeError(w io.Writer, e *HandlerError) {
+	if err := response.WriteStatusLine(w, response.StatusCode(e.StatusCode)); err != nil {
+		log.Printf("failed to write status line: %v", err)
+		return
+	}
+
+	defaultHeaders := response.GetDefaultHeaders(0)
+
+	if err := response.WriteHeaders(w, defaultHeaders); err != nil {
+		log.Printf("failed to write headers: %v", err)
+		return
+	}
+
+	w.Write([]byte(e.Message))
 }
