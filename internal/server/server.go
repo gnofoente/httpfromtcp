@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"httpfromtcp/internal/response"
 
 	"fmt"
@@ -16,7 +17,7 @@ func Serve(port int) (*Server, error) {
 	addr := fmt.Sprintf("localhost:%d", port)
 	listener, err := net.Listen("tcp4", addr)
 	if err != nil {
-		log.Fatalf("Error listening: %v", err)
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	server := &Server{listener: listener}
 	go server.listen()
@@ -27,8 +28,13 @@ func Serve(port int) (*Server, error) {
 func (s *Server) listen() {
 	for {
 		conn, err := s.listener.Accept()
+
 		if err != nil {
-			log.Fatalf("failed to listen: %v", err)
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+
+			log.Printf("failed to listen: %v", err)
 			return
 		}
 
@@ -37,18 +43,17 @@ func (s *Server) listen() {
 }
 
 func (s *Server) handle(c net.Conn) {
+	defer c.Close()
 	if err := response.WriteStatusLine(c, 200); err != nil {
-		log.Fatalf("failed to write status line: %v", err)
+		log.Printf("failed to write status line: %v", err)
+		return
 	}
 
 	defaultHeaders := response.GetDefaultHeaders(0)
 
 	if err := response.WriteHeaders(c, defaultHeaders); err != nil {
-		log.Fatalf("failed to write headers: %v", err)
-	}
-
-	if err := c.Close(); err != nil {
-		log.Fatalf("failed to close connection: %v", err)
+		log.Printf("failed to write headers: %v", err)
+		return
 	}
 }
 
