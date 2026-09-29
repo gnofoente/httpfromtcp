@@ -5,6 +5,13 @@ import (
 	"io"
 )
 
+func NewHandlerError(statusCode int, message string) *HandlerError {
+	return &HandlerError{
+		StatusCode: statusCode,
+		Message:    message,
+	}
+}
+
 type HandlerError struct {
 	StatusCode int
 	Message    string

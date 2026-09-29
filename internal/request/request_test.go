@@ -122,6 +122,16 @@ func TestHeadersParse(t *testing.T) {
 		_, err := RequestFromReader(reader)
 		require.Error(t, err)
 	})
+
+	t.Run("scenario", func(t *testing.T) {
+		reader := &chunkReader{
+			data:         "GET / HTTP/1.1\r\nHost: localhost:42069\r\nUser-Agent: curl/8.7.1\r\nAccept: */*\r\n\r\n",
+			bytesPerRead: 18,
+		}
+
+		_, err := RequestFromReader(reader)
+		require.NoError(t, err)
+	})
 }
 
 func TestBodyParse(t *testing.T) {

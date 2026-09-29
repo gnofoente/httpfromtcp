@@ -52,8 +52,23 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	totalBytesRead := 0
 
 	for request.ParserStatus != Done {
-		full := totalBytesRead >= len(buf)
+		bytesParsed, err := request.parse(buf[:totalBytesRead])
+		if err != nil {
+			return nil, err
+		}
 
+		copy(buf, buf[bytesParsed:])
+		totalBytesRead -= bytesParsed
+
+		if request.ParserStatus == Done {
+			break
+		}
+
+		if bytesParsed > 0 {
+			continue
+		}
+
+		full := totalBytesRead >= len(buf)
 		if full {
 			grow(&buf)
 		}
@@ -71,14 +86,6 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 
 		totalBytesRead += bytesRead
-
-		bytesParsed, err := request.parse(buf[:totalBytesRead])
-		if err != nil {
-			return nil, err
-		}
-
-		copy(buf, buf[bytesParsed:])
-		totalBytesRead -= bytesParsed
 	}
 
 	if request.RequestLine == nil {
@@ -105,13 +112,13 @@ func (r *Request) parse(data []byte) (int, error) {
 	case ParsingHeaders:
 		n, done, err := r.Headers.Parse(data)
 		if err != nil {
-			return 0, err
+			return n, err
 		}
 		if done {
 			contentLengthStr := r.Headers.Get("Content-Length")
 			if contentLengthStr == "" {
 				r.ParserStatus = Done
-				return 0, nil
+				return n, nil
 			}
 			r.ParserStatus = ParsingBody
 		}
