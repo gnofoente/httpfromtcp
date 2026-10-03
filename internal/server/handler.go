@@ -2,7 +2,7 @@ package server
 
 import (
 	"httpfromtcp/internal/request"
-	"io"
+	"httpfromtcp/internal/response"
 )
 
 func NewHandlerError(statusCode int, message string) *HandlerError {
@@ -21,4 +21,4 @@ func (he *HandlerError) Error() string {
 	return he.Message
 }
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request)

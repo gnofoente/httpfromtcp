@@ -46,6 +46,5 @@ func GetDefaultHeaders(contentLen int) headers.Headers {
 	h := headers.New()
 	h.Set("Content-Length", strconv.Itoa(contentLen))
 	h.Set("Connection", connectionClose)
-	h.Set("Content-Type", contentTypeTextData)
 	return h
 }

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"errors"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
@@ -55,25 +54,8 @@ func (s *Server) handle(c net.Conn) {
 		return
 	}
 
-	buf := bytes.NewBuffer(nil)
-	if handlerErr := s.handler(buf, req); handlerErr != nil {
-		writeError(c, handlerErr)
-		return
-	}
-
-	if err := response.WriteStatusLine(c, 200); err != nil {
-		log.Printf("failed to write status line: %v", err)
-		return
-	}
-
-	defaultHeaders := response.GetDefaultHeaders(buf.Len())
-
-	if err := response.WriteHeaders(c, defaultHeaders); err != nil {
-		log.Printf("failed to write headers: %v", err)
-		return
-	}
-
-	c.Write(buf.Bytes())
+	w := response.NewWriter(c)
+	s.handler(w, req)
 }
 
 func (s *Server) Close() error {
