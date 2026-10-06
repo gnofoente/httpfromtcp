@@ -1,14 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"httpfromtcp/internal/headers"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/server"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -50,14 +54,17 @@ const htmlOk = `
 </html>
 `
 
+const streamHost = "https://httpbingo.org/stream/"
+
 func main() {
 	handler := server.Handler(func(w *response.Writer, r *request.Request) {
-		h := headers.New()
-		h.Set("Connection", "close")
-		h.Set("Content-Type", "text/html")
-
 		var statusCode response.StatusCode
 		var body []byte
+
+		if strings.HasPrefix(r.RequestLine.RequestTarget, "/httpbin/stream/") {
+			handleHttpBin(w, r)
+			return
+		}
 
 		switch r.RequestLine.RequestTarget {
 		case "/yourproblem":
@@ -72,6 +79,9 @@ func main() {
 			body = []byte(htmlOk)
 		}
 
+		h := headers.New()
+		h.Set("Connection", "close")
+		h.Set("Content-Type", "text/html")
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 
 		w.WriteStatusLine(statusCode)
@@ -90,4 +100,43 @@ func main() {
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	<-sigChan
 	log.Println("server gracefully stopped")
+}
+
+func handleHttpBin(w *response.Writer, r *request.Request) {
+	h := headers.New()
+	countStr := strings.TrimPrefix(r.RequestLine.RequestTarget, "/httpbin/stream/")
+
+	resp, err := http.Get(streamHost + countStr)
+	if err != nil {
+		fmt.Println("error: ", err)
+	}
+	defer resp.Body.Close()
+
+	h.Set("Content-Type", "text/plain")
+	h.Set("Connection", "close")
+	h.Set("Transfer-Encoding", "chunked")
+	w.WriteStatusLine(200)
+	w.WriteHeaders(h)
+
+	buf := make([]byte, 32)
+
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			_, err := w.WriteChunkedBody(buf[:n])
+			if err != nil {
+				fmt.Println("write error:", err)
+			}
+		}
+
+		if err == io.EOF {
+			break
+		}
+
+		if err != nil {
+			fmt.Println("read error:", err)
+		}
+	}
+
+	w.WriteChunkedBodyDone()
 }
