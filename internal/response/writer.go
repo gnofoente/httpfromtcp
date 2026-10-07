@@ -80,5 +80,22 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 	if w.state != stateBody {
 		return 0, fmt.Errorf("cannot write body in state %d", w.state)
 	}
-	return w.connection.Write(fmt.Appendf(nil, "0\r\n\r\n"))
+	return w.connection.Write(fmt.Appendf(nil, "0\r\n"))
+}
+
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	if w.state != stateBody {
+		return fmt.Errorf("cannot write trailers in state %d", w.state)
+	}
+
+	var data []byte
+
+	for header, value := range h {
+		data = fmt.Appendf(data, "%s: %s\r\n", header, value)
+	}
+
+	data = fmt.Appendf(data, "\r\n")
+
+	_, err := w.connection.Write(data)
+	return err
 }

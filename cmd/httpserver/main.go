@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"httpfromtcp/internal/headers"
 	"httpfromtcp/internal/request"
@@ -54,7 +56,7 @@ const htmlOk = `
 </html>
 `
 
-const streamHost = "https://httpbingo.org/stream/"
+const httpBinHost = "https://httpbingo.org"
 
 func main() {
 	handler := server.Handler(func(w *response.Writer, r *request.Request) {
@@ -63,6 +65,11 @@ func main() {
 
 		if strings.HasPrefix(r.RequestLine.RequestTarget, "/httpbin/stream/") {
 			handleHttpBin(w, r)
+			return
+		}
+
+		if strings.HasPrefix(r.RequestLine.RequestTarget, "/httpbin/range/") {
+			handleRange(w, r)
 			return
 		}
 
@@ -106,7 +113,7 @@ func handleHttpBin(w *response.Writer, r *request.Request) {
 	h := headers.New()
 	countStr := strings.TrimPrefix(r.RequestLine.RequestTarget, "/httpbin/stream/")
 
-	resp, err := http.Get(streamHost + countStr)
+	resp, err := http.Get(fmt.Sprintf("%s/stream/%s", httpBinHost, countStr))
 	if err != nil {
 		fmt.Println("error: ", err)
 	}
@@ -139,4 +146,57 @@ func handleHttpBin(w *response.Writer, r *request.Request) {
 	}
 
 	w.WriteChunkedBodyDone()
+}
+
+func handleRange(w *response.Writer, r *request.Request) {
+	rngVal := strings.TrimPrefix(r.RequestLine.RequestTarget, "/httpbin/range/")
+	resp, err := http.Get(fmt.Sprintf("%s/range/%s", httpBinHost, rngVal))
+	if err != nil {
+		fmt.Println("error getting from httpbin:", err)
+	}
+	defer resp.Body.Close()
+
+	w.WriteStatusLine(200)
+
+	h := headers.New()
+	h.Set("Content-Type", "text/plain")
+	h.Set("Transfer-Encoding", "chunked")
+	h.Set("Connection", "close")
+	h.Set("Trailer", "X-Content-Length, X-Content-SHA256")
+	w.WriteHeaders(h)
+
+	buf := make([]byte, 32)
+	content := make([]byte, 0)
+
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			_, err := w.WriteChunkedBody(buf[:n])
+			if err != nil {
+				fmt.Println("write error:", err)
+			}
+			content = append(content, buf[:n]...)
+		}
+
+		if err == io.EOF {
+			break
+		}
+
+		if err != nil {
+			fmt.Println("read error:", err)
+		}
+	}
+
+	w.WriteChunkedBodyDone()
+
+	hash := sha256.Sum256(content)
+
+	trailers := headers.New()
+	trailers.Set("X-Content-SHA256", hex.EncodeToString(hash[:]))
+	trailers.Set("X-Content-Length", strconv.Itoa(len(content)))
+
+	err = w.WriteTrailers(trailers)
+	if err != nil {
+		fmt.Println("error writing trailers:", err)
+	}
 }
