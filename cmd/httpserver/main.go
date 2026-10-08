@@ -73,6 +73,11 @@ func main() {
 			return
 		}
 
+		if strings.HasPrefix(r.RequestLine.RequestTarget, "/video") {
+			handleVideo(w, r)
+			return
+		}
+
 		switch r.RequestLine.RequestTarget {
 		case "/yourproblem":
 			statusCode = 400
@@ -198,5 +203,58 @@ func handleRange(w *response.Writer, r *request.Request) {
 	err = w.WriteTrailers(trailers)
 	if err != nil {
 		fmt.Println("error writing trailers:", err)
+	}
+}
+
+func handleVideo(w *response.Writer, r *request.Request) {
+	h := headers.New()
+	h.Set("Content-Type", "video/mp4")
+	h.Set("Connection", "close")
+
+	file, err := os.Open("assets/vim.mp4")
+	if err != nil {
+		fmt.Println("error opening file:", err)
+		return
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		fmt.Println("error obtaining file info:", err)
+		return
+	}
+
+	fileSize := info.Size()
+	h.Set("Content-Length", strconv.FormatInt(fileSize, 10))
+
+	if err := w.WriteStatusLine(200); err != nil {
+		fmt.Println("error writing status line:", err)
+		return
+	}
+
+	if err = w.WriteHeaders(h); err != nil {
+		fmt.Println("error writing headers:", err)
+		return
+	}
+
+	buf := make([]byte, 32)
+
+	for {
+		n, err := file.Read(buf)
+		if n > 0 {
+			if _, err := w.WriteBody(buf[:n]); err != nil {
+				fmt.Println("error writing body:", err)
+				return
+			}
+		}
+
+		if err == io.EOF {
+			break
+		}
+
+		if err != nil {
+			fmt.Println("read error:", err)
+			break
+		}
 	}
 }
